@@ -1,0 +1,10 @@
+{"instance_id": "codrsquad_setupmeta_pr81", "built": true, "name": "setupmeta-81", "needed": ["get_requirements", "PKG-INFO/Requires-Dist", "Requires-Dist:", "requires_dist"], "image": "aweaiteam/scaleswe:codrsquad_setupmeta_pr81"}
+{"instance_id": "frictionlessdata_tableschema-py_pr269", "built": true, "name": "tableschema-py-269", "needed": ["missingValues"], "image": "aweaiteam/scaleswe:frictionlessdata_tableschema-py_pr269"}
+{"instance_id": "k2-fsa_sherpa-onnx_pr1203", "built": true, "name": "sherpa-onnx-1203", "needed": ["zipformer_reazonspeech"], "image": "aweaiteam/scaleswe:k2-fsa_sherpa-onnx_pr1203"}
+{"instance_id": "loadsmart_django-jaiminho_pr29", "built": true, "name": "django-jaiminho-29", "needed": ["EXAMPLE_STREAM", "notify_to_stream", "2022"], "image": "aweaiteam/scaleswe:loadsmart_django-jaiminho_pr29"}
+{"instance_id": "numpy_numpy-financial_pr81", "built": true, "name": "numpy-financial-81", "needed": ["Npv1DCashflow", "Npv2DCashflows", "main", "version"], "image": "aweaiteam/scaleswe:numpy_numpy-financial_pr81"}
+{"instance_id": "roniemartinez_latex2mathml_pr137", "built": true, "name": "latex2mathml-137", "needed": ["1.2em", "1.623em", "2.047em", "2.470em"], "image": "aweaiteam/scaleswe:roniemartinez_latex2mathml_pr137"}
+{"instance_id": "sethmlarson_truststore_pr132", "built": true, "name": "truststore-132", "needed": ["_get_unverified_chain_bytes"], "image": "aweaiteam/scaleswe:sethmlarson_truststore_pr132"}
+{"instance_id": "wjohnson_pyapacheatlas_pr38", "built": true, "name": "pyapacheatlas-38", "needed": ["_get_typedefs_header", "name"], "image": "aweaiteam/scaleswe:wjohnson_pyapacheatlas_pr38"}
+{"instance_id": "pdm-project_pdm-backend_pr120", "built": true, "name": "pdm-backend-120", "needed": ["'license' is missing", "value"], "image": "aweaiteam/scaleswe:pdm-project_pdm-backend_pr120"}
+{"instance_id": "richardkiss_pycoin_pr177", "built": true, "name": "pycoin-177", "needed": ["64bit"], "image": "aweaiteam/scaleswe:richardkiss_pycoin_pr177"}

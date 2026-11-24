@@ -1,0 +1,323 @@
+diff --git a/news/120.bugfix.md b/news/120.bugfix.md
+new file mode 100644
+index 0000000..9c77f68
+--- /dev/null
++++ b/news/120.bugfix.md
+@@ -0,0 +1 @@
++Update the implementation of PEP 639 according to the lastest changes.
+diff --git a/pdm/pep517/api.py b/pdm/pep517/api.py
+index 3708aa6..647a8b8 100644
+--- a/pdm/pep517/api.py
++++ b/pdm/pep517/api.py
+@@ -3,6 +3,7 @@ PEP-517 compliant buildsystem API
+ """
+ from __future__ import annotations
+ 
++import shutil
+ from pathlib import Path
+ from typing import Any, Mapping
+ 
+@@ -48,12 +49,9 @@ def _prepare_metadata(builder: WheelBuilder, metadata_directory: str) -> str:
+         builder._write_metadata_file(f)
+ 
+     for license_file in builder.find_license_files():
+-        (dist_info / "license_files" / license_file).parent.mkdir(
+-            parents=True, exist_ok=True
+-        )
+-        (dist_info / "license_files" / license_file).write_bytes(
+-            Path(license_file).read_bytes()
+-        )
++        full_path = dist_info / "licenses" / license_file
++        full_path.parent.mkdir(exist_ok=True, parents=True)
++        shutil.copy2(license_file, full_path)
+ 
+     return dist_info.name
+ 
+diff --git a/pdm/pep517/license.py b/pdm/pep517/license.py
+index 8e10655..bccd58f 100644
+--- a/pdm/pep517/license.py
++++ b/pdm/pep517/license.py
+@@ -26,7 +26,7 @@ def normalize_expression(expression: str) -> str:
+     """Normalize a SPDX license expression."""
+     validate_result = _licensing.validate(expression)
+     if validate_result.errors:
+-        raise MetadataError("license-expression", validate_result.errors)
++        raise MetadataError("license", validate_result.errors)
+     result = validate_result.normalized_expression or expression
+     if result != expression:
+         warnings.warn(
+diff --git a/pdm/pep517/metadata.py b/pdm/pep517/metadata.py
+index 634d493..2cced34 100644
+--- a/pdm/pep517/metadata.py
++++ b/pdm/pep517/metadata.py
+@@ -7,7 +7,6 @@ from typing import Any, Callable, Generic, Iterable, Mapping, TypeVar, cast
+ 
+ from pdm.pep517._vendor.packaging.requirements import Requirement
+ from pdm.pep517.exceptions import MetadataError, PDMWarning, ProjectError
+-from pdm.pep517.license import normalize_expression
+ from pdm.pep517.utils import (
+     cd,
+     ensure_pep440_req,
+@@ -161,13 +160,6 @@ class Metadata:
+                 PDMWarning,
+                 stacklevel=2,
+             )
+-        # if any(line.startswith("License :: ") for line in classifers):
+-        #     show_warning(
+-        #         "License classifiers are deprecated in favor of PEP 639 "
+-        #         "'license-expression' field.",
+-        #         PDMWarning,
+-        #         stacklevel=2,
+-        #     )
+ 
+         return sorted(classifers)
+ 
+@@ -176,32 +168,34 @@ class Metadata:
+ 
+     @property
+     def license_expression(self) -> str | None:
+-        if "license-expression" in self.data:
+-            if "license" in self.data:
+-                raise MetadataError(
+-                    "license-expression",
+-                    "Can't specify both 'license' and 'license-expression' fields",
+-                )
+-            return normalize_expression(self.data["license-expression"])
+-        elif "license" in self.data and "text" in self.data["license"]:
++        if "license" in self.data:
++            if isinstance(self.data["license"], str):
++                return self.data["license"]
+             # show_warning(
+-            #     "'license' field is deprecated in favor of 'license-expression'",
++            #     "'license.text' subtable is deprecated in favor of string 'license' "
++            #     "value",
+             #     PDMWarning,
+             #     stacklevel=2,
+             # )
+-            # TODO: do not validate legacy license text,
+-            # remove this after PEP 639 is finalized
+-            return self.data["license"]["text"]
+-        elif "license-expression" not in (self.dynamic or []):
+-            show_warning("'license-expression' is missing", PDMWarning, stacklevel=2)
++            if "text" in self.data["license"]:
++                return self.data["license"]["text"]
++        show_warning("'license' is missing", PDMWarning, stacklevel=2)
+         return None
+ 
+     @property
+     def license_files(self) -> dict[str, list[str]]:
++        subtable_files = None
++        if (
++            "license" in self.data
++            and isinstance(self.data["license"], dict)
++            and "files" in self.data["license"]
++        ):
++            subtable_files = self.data["license"]["files"]
+         if "license-files" not in self.data:
+-            if self.data.get("license", {}).get("file"):
++            if subtable_files is not None:
+                 # show_warning(
+-                #     "'license.file' field is deprecated in favor of 'license-files'",
++                #     "'license.files' subtable is deprecated in favor of "
++                #     "'license-files'",
+                 #     PDMWarning,
+                 #     stacklevel=2,
+                 # )
+@@ -215,10 +209,10 @@ class Metadata:
+                     "AUTHORS*",
+                 ]
+             }
+-        if "license" in self.data:
++        if subtable_files is not None:
+             raise MetadataError(
+                 "license-files",
+-                "Can't specify both 'license' and 'license-files' fields",
++                "Can't specify both 'license.files' and 'license-files' fields",
+             )
+         rv = self.data["license-files"]
+         valid_keys = {"globs", "paths"} & set(rv)
+diff --git a/pdm/pep517/validator.py b/pdm/pep517/validator.py
+index 8b57601..b9fc7aa 100644
+--- a/pdm/pep517/validator.py
++++ b/pdm/pep517/validator.py
+@@ -22,6 +22,7 @@ README_RULE = [
+ ]
+ 
+ LICENSE_RULE = [
++    {"type": "string"},
+     {"type": "dict", "schema": {"file": {"type": "string", "required": True}}},
+     {"type": "dict", "schema": {"text": {"type": "string", "required": True}}},
+ ]
+@@ -53,7 +54,6 @@ PEP621_SCHEMA = {
+     "readme": {"oneof": README_RULE},
+     "requires-python": {"type": "string"},
+     "license": {"oneof": LICENSE_RULE},
+-    "license-expression": {"type": "string"},
+     "license-files": {"oneof": LICENSE_FILE_RULE},
+     "authors": AUTHOR_RULE,
+     "maintainers": AUTHOR_RULE,
+diff --git a/pdm/pep517/wheel.py b/pdm/pep517/wheel.py
+index cf98b48..ec7fec0 100644
+--- a/pdm/pep517/wheel.py
++++ b/pdm/pep517/wheel.py
+@@ -230,7 +230,7 @@ class WheelBuilder(Builder):
+ 
+         for license_file in self.find_license_files():
+             self._add_file(
+-                f"{dist_info}/license_files/{license_file}",
++                f"{dist_info}/licenses/{license_file}",
+                 self.location / license_file,
+             )
+ 
+diff --git a/tests/fixtures/projects/demo-no-license/pyproject.toml b/tests/fixtures/projects/demo-no-license/pyproject.toml
+index 2fefb11..70d443b 100644
+--- a/tests/fixtures/projects/demo-no-license/pyproject.toml
++++ b/tests/fixtures/projects/demo-no-license/pyproject.toml
+@@ -8,7 +8,7 @@ authors = [
+ ]
+ dynamic = ["version"]
+ requires-python = ">=3.5"
+-license-expression = "MIT"
++license = "MIT"
+ dependencies = []
+ description = ""
+ name = "demo-module"
+diff --git a/tests/test_api.py b/tests/test_api.py
+index 14be473..453ec44 100644
+--- a/tests/test_api.py
++++ b/tests/test_api.py
+@@ -36,7 +36,7 @@ def test_build_single_module(tmp_path: Path) -> None:
+         for name in ("pyproject.toml", "LICENSE"):
+             assert name not in zip_names
+ 
+-        assert "demo_module-0.1.0.dist-info/license_files/LICENSE" in zip_names
++        assert "demo_module-0.1.0.dist-info/licenses/LICENSE" in zip_names
+ 
+ 
+ def test_build_package(tmp_path: Path) -> None:
+@@ -200,7 +200,7 @@ def test_build_editable(tmp_path: Path) -> None:
+             namelist = zf.namelist()
+             assert "demo_package.pth" in namelist
+             assert "__editables_demo_package.py" in namelist
+-            assert "demo_package-0.1.0.dist-info/license_files/LICENSE" in namelist
++            assert "demo_package-0.1.0.dist-info/licenses/LICENSE" in namelist
+ 
+             metadata = email.message_from_bytes(
+                 zf.read("demo_package-0.1.0.dist-info/METADATA")
+diff --git a/tests/test_metadata.py b/tests/test_metadata.py
+index ba4ca9a..c9c318e 100644
+--- a/tests/test_metadata.py
++++ b/tests/test_metadata.py
+@@ -158,24 +158,6 @@ def test_license_classifiers_warning(recwarn) -> None:
+     )
+ 
+ 
+-def test_both_license_and_license_expression_error() -> None:
+-    metadata = make_metadata(
+-        {
+-            "description": "test package",
+-            "name": "demo",
+-            "version": "0.1.0",
+-            "license": {"text": "MIT"},
+-            "license-expression": "MIT",
+-        }
+-    )
+-    with pytest.raises(
+-        ValueError,
+-        match="license-expression: Can't specify both 'license' and "
+-        "'license-expression' fields",
+-    ):
+-        metadata.license_expression
+-
+-
+ @pytest.mark.deprecation
+ @pytest.mark.xfail(reason="Don't emit warning until PEP 639 is accepted")
+ def test_deprecated_license_field_warning(recwarn) -> None:
+@@ -204,9 +186,7 @@ def test_missing_license_expression_warning(recwarn) -> None:
+     )
+     assert not metadata.license_expression
+     assert len(recwarn) == 1
+-    assert str(recwarn.pop(UserWarning).message).startswith(
+-        "'license-expression' is missing"
+-    )
++    assert str(recwarn.pop(UserWarning).message).startswith("'license' is missing")
+ 
+ 
+ @pytest.mark.deprecation
+@@ -217,7 +197,6 @@ def test_deprecated_license_file_warning(recwarn) -> None:
+             "description": "test package",
+             "name": "demo",
+             "version": "0.1.0",
+-            "license-expression": "MIT",
+             "license": {"file": "LICENSE"},
+         }
+     )
+@@ -234,7 +213,7 @@ def test_default_license_files() -> None:
+             "description": "test package",
+             "name": "demo",
+             "version": "0.1.0",
+-            "license-expression": "MIT",
++            "license": "MIT",
+         }
+     )
+     assert metadata.license_files == {
+@@ -242,13 +221,14 @@ def test_default_license_files() -> None:
+     }
+ 
+ 
++@pytest.mark.xfail(reason="Don't emit warning until PEP 639 is accepted")
+ def test_license_normalization() -> None:
+     metadata = make_metadata(
+         {
+             "description": "test package",
+             "name": "demo",
+             "version": "0.1.0",
+-            "license-expression": "mIt",
++            "license": "mIt",
+         }
+     )
+     with pytest.warns(UserWarning) as record:
+@@ -259,13 +239,14 @@ def test_license_normalization() -> None:
+     )
+ 
+ 
++@pytest.mark.xfail(reason="Don't emit warning until PEP 639 is accepted")
+ def test_invalid_license_identifier() -> None:
+     metadata = make_metadata(
+         {
+             "description": "test package",
+             "name": "demo",
+             "version": "0.1.0",
+-            "license-expression": "foo OR MIT",
++            "license": "foo OR MIT",
+         }
+     )
+     with pytest.raises(ValueError, match=r".*Unknown license key\(s\): foo"):
+diff --git a/tests/test_validator.py b/tests/test_validator.py
+index 721b1f5..5ec71f7 100644
+--- a/tests/test_validator.py
++++ b/tests/test_validator.py
+@@ -27,12 +27,12 @@ VALID_DATA = [
+     },
+     {
+         "name": "foo",
+-        "license-expression": "MIT",
++        "license": "MIT",
+         "license-files": {"paths": ["LICENSE"]},
+     },
+     {
+         "name": "foo",
+-        "license-expression": "MIT",
++        "license": "MIT",
+         "license-files": {"globs": ["LICENSE*"]},
+     },
+ ]
+@@ -53,7 +53,7 @@ INVALID_DATA = [
+     {"name": "foo", "version": {"from": "foo.py"}},
+     {
+         "name": "foo",
+-        "license-expression": "MIT",
++        "license": "MIT",
+         "license-files": {"paths": ["LICENSE"], "globs": ["LICENSE*"]},
+     },
+ ]

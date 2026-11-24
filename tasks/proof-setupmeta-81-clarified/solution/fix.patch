@@ -1,0 +1,167 @@
+diff --git a/HISTORY.rst b/HISTORY.rst
+index 19903fa..eb8ceff 100644
+--- a/HISTORY.rst
++++ b/HISTORY.rst
+@@ -2,7 +2,13 @@
+ Release notes
+ =============
+ 
+-3.5.0 (2023-09-20)
++3.5.0 (2023-09-22)
++------------------
++
++* Better support for PEP-517, extract ``Requires-Dist:`` from ``PKG-INFO`` if ``requires.txt`` is missing
++
++
++3.4.1 (2023-09-22)
+ ------------------
+ 
+ * Removed support for py2
+diff --git a/setupmeta/__init__.py b/setupmeta/__init__.py
+index 8797b0c..033a950 100644
+--- a/setupmeta/__init__.py
++++ b/setupmeta/__init__.py
+@@ -691,6 +691,20 @@ class RequirementsFile:
+             req.finalize()
+             return req
+ 
++    @classmethod
++    def from_lines(cls, lines, do_abstract=False, source_path=None):
++        """
++        :param list[str] lines: Requirement lines, as found in METADATA 'Requires-Dist:' for example
++        :param bool do_abstract: If True, automatically abstract reqs of the form <name>==<version>
++        :param str source_path: Reference to file where 'lines' came from
++        :return RequirementsFile|None: Associated object, if possible
++        """
++        req = cls(do_abstract=do_abstract)
++        req.scan(lines, source_path=source_path)
++        if req.reqs is not None:
++            req.finalize()
++            return req
++
+ 
+ def find_requirements(*relative_paths):
+     """ Read old-school requirements.txt type file """
+@@ -712,9 +726,10 @@ class Requirements:
+         """
+         :param setupmeta.model.PackageInfo pkg_info: PKG-INFO, when available
+         """
+-        if pkg_info and pkg_info.requires_txt:
+-            self.install_requires = RequirementsFile.from_file(pkg_info.requires_txt, do_abstract=False)
+-            return
++        if pkg_info:
++            self.install_requires = pkg_info.get_requirements()
++            if self.install_requires:
++                return
+ 
+         self.install_requires = find_requirements(
+             "requirements.in",  # .in files are preferred when present
+diff --git a/setupmeta/model.py b/setupmeta/model.py
+index e7bf872..9fddb38 100644
+--- a/setupmeta/model.py
++++ b/setupmeta/model.py
+@@ -11,7 +11,7 @@ import sys
+ import setuptools
+ 
+ from setupmeta import current_folder, get_words, listify, MetaDefs, PKGID, project_path, readlines, relative_path
+-from setupmeta import Requirements, requirements_from_file, short, trace, warn
++from setupmeta import Requirements, requirements_from_file, RequirementsFile, short, trace, warn
+ from setupmeta.content import find_contents, load_contents, load_readme, resolved_paths
+ from setupmeta.license import determined_license
+ from setupmeta.versioning import project_scm, Versioning
+@@ -343,6 +343,7 @@ class PackageInfo:
+         self.name = None
+         self.entry_points_txt = None
+         self.requires_txt = None
++        self.requires_dist = None
+         lines = readlines(self.path)
+         if not lines:
+             return
+@@ -354,10 +355,18 @@ class PackageInfo:
+             if m:
+                 key = m.group(1).lower().replace("-", "_")
+                 key = self._canonical_names.get(key, key)
++                value = m.group(2)
++                if key == "requires_dist":
++                    # This code tries to support PEP-517, until setuptools retired
++                    if self.requires_dist is None:
++                        self.requires_dist = []
++
++                    self.requires_dist.append(value)
++                    continue
++
+                 if key not in MetaDefs.all_fields:
+                     continue
+ 
+-                value = m.group(2)
+                 if key in self._list_types:
+                     if key not in self.info:
+                         self.info[key] = []
+@@ -379,6 +388,18 @@ class PackageInfo:
+         self.info["long_description"] = "\n".join(self.info.get("long_description", []))
+         self.load_more_info(root)
+ 
++    def get_requirements(self):
++        """
++        Returns:
++            (RequirementsFile): Requirements extracted from PKG-INFO
++        """
++        if self.requires_dist:
++            return RequirementsFile.from_lines(self.requires_dist, do_abstract=False, source_path="PKG-INFO/Requires-Dist")
++
++        if self.requires_txt:
++            # requires.txt is not produced anymore by setuptools 68.2+
++            return RequirementsFile.from_file(self.requires_txt, do_abstract=False)
++
+     def load_more_info(self, folder, depth=3):
+         """
+         :param str folder: Folder to scan for .egg-info file
+diff --git a/tests/scenarios/packaged/PKG-INFO b/tests/scenarios/packaged/PKG-INFO
+index bf7a132..20cb6af 100644
+--- a/tests/scenarios/packaged/PKG-INFO
++++ b/tests/scenarios/packaged/PKG-INFO
+@@ -7,6 +7,9 @@ Author: Someone
+ Author-email: someone@example.com
+ License: MIT
+ Download-URL: http://example.com/pre-packaged/releases/download/v1.7.1/pickley
++Requires-Dist: setuptools>=46.1
++Requires-Dist: pytest-cov
++Requires-Dist: flake8
+ Description:
+         # Project description
+ 
+diff --git a/tests/scenarios/packaged/expected.txt b/tests/scenarios/packaged/expected.txt
+index 24d7c5a..5dc2710 100644
+--- a/tests/scenarios/packaged/expected.txt
++++ b/tests/scenarios/packaged/expected.txt
+@@ -5,7 +5,7 @@
+                   description: (PKG-INFO                                ) Project description
+                  download_url: (PKG-INFO                                ) http://example.com/pre-packaged/releases/download/v1.7.1/pickley
+                  entry_points: (src/pre_packaged.egg-info/entry_points.txt) [console_scripts] pre-packaged-test = pre_packaged:main
+-             install_requires: (src/pre_packaged.egg-info/requires.txt  ) ["setuptools>=46.1", "pytest-cov", "flake8"]
++             install_requires: (PKG-INFO/Requires-Dist                  ) ["setuptools>=46.1", "pytest-cov", "flake8"]
+                       license: (PKG-INFO                                ) MIT
+              long_description: (PKG-INFO                                ) # Project description This scenario simulates a PKG, with no git source available. During testing, `src...
+                            \_: (README.md                               ) # Project description This scenario simulates a PKG, with no git source available. During testing, `src...
+@@ -22,9 +22,9 @@ long_description_content_type: (PKG-INFO                                ) text/m
+ :: explain -d
+     # This reflects only auto-fill, doesn't look at explicit settings from your setup.py
+     install_requires=[
+-        "setuptools>=46.1",  # from src/pre_packaged.egg-info/requires.txt:1
+-        "pytest-cov",        # from src/pre_packaged.egg-info/requires.txt:2
+-        "flake8",            # from src/pre_packaged.egg-info/requires.txt:3
++        "setuptools>=46.1",  # from PKG-INFO/Requires-Dist:1
++        "pytest-cov",        # from PKG-INFO/Requires-Dist:2
++        "flake8",            # from PKG-INFO/Requires-Dist:3
+     ],
+ 
+ :: explain --expand
+@@ -41,7 +41,7 @@ setup(
+     download_url="http://example.com/pre-packaged/releases/download/v1.7.1/pickley", # from PKG-INFO
+     entry_points="""[console_scripts]
+ pre-packaged-test = pre_packaged:main""",                            # from src/pre_packaged.egg-info/entry_points.txt
+-    install_requires=["setuptools>=46.1", "pytest-cov", "flake8"],   # from src/pre_packaged.egg-info/requires.txt
++    install_requires=["setuptools>=46.1", "pytest-cov", "flake8"],   # from PKG-INFO/Requires-Dist
+     license="MIT",                                                   # from PKG-INFO
+     long_description=open("PKG-INFO").read(),                        # from PKG-INFO
+     long_description_content_type="text/markdown",                   # from PKG-INFO
