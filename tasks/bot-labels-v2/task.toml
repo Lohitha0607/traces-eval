@@ -2,7 +2,7 @@ schema_version = "1.4"
 artifacts = []
 
 [task]
-name = "traces-eval/bot-labels-v2"
+name = "lohitha0607/traces-bot-labels-v2"
 version = "2.0.0"
 description = "Keep old labels working while migrating, across three modules"
 keywords = ["traces-eval", "v2"]

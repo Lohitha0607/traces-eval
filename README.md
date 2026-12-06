@@ -55,6 +55,14 @@ Result (goose, free `nvidia/nemotron-3.5-super-vl:free`, 3 tries each):
 
 Same task, agent, model and tests; only the missing detail changed. On this task the failure is caused by the underspecified issue, not by the agent.
 
+## Run the tasks yourself (Harbor Hub)
+- [`lohitha0607/traces-eval-proof`](https://hub.harborframework.com/datasets/lohitha0607/traces-eval-proof): the clusterscope proof (original vs clarified issue)
+- [`lohitha0607/traces-eval-traps`](https://hub.harborframework.com/datasets/lohitha0607/traces-eval-traps): the six agent-mistake tasks (v1 + v2)
+
+```
+harbor run -d lohitha0607/traces-eval-proof -a <agent> -m <model>
+```
+
 ## Harbor tasks from the top mistakes (ceiling effect)
 Three tasks, one per top agent-mistake type, each based on a real pattern from Half 1. Every task text states everything the hidden grader checks (lesson from the 41% hidden-test mismatch). Each task asks the agent to write `{"fixed": ..., "confidence": 0-100}` so false success can be measured live.
 

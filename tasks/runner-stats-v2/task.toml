@@ -2,7 +2,7 @@ schema_version = "1.4"
 artifacts = []
 
 [task]
-name = "traces-eval/runner-stats-v2"
+name = "lohitha0607/traces-runner-stats-v2"
 version = "2.0.0"
 description = "Wrong assumption: the new format is documented, not guessable"
 keywords = ["traces-eval", "v2"]

@@ -1,0 +1,21 @@
+# Dataset manifest for lohitha0607/traces-eval-proof
+# Add tasks using: harbor dataset add <org>/<name>
+# Publish using: harbor publish
+
+[dataset]
+name = "lohitha0607/traces-eval-proof"
+version = "1.0.0"
+description = "Does a missing detail in the issue cause the agent's failure? Two versions of one real Scale-SWE task (clusterscope): the original issue, and the same issue plus one sentence naming the renamed methods. Same image, same strict PR tests."
+keywords = [ "swe", "coding-agents", "underspecified-tasks", "false-success",]
+[[dataset.authors]]
+name = "Lohitha"
+
+
+[[tasks]]
+name = "lohitha0607/traces-proof-clusterscope-original"
+digest = "sha256:deda9497298bdc089f4b23cfcfe3d09874e20441ff8461632994497eb11534c5"
+
+[[tasks]]
+name = "lohitha0607/traces-proof-clusterscope-clarified"
+digest = "sha256:c7e977857b507a56cb5df7d2f1d9a4454e06c8d12920dbcd649fd06541198890"
+

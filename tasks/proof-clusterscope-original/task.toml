@@ -2,7 +2,7 @@ schema_version = "1.4"
 artifacts = []
 
 [task]
-name = "traces-eval/proof-clusterscope-original"
+name = "lohitha0607/traces-proof-clusterscope-original"
 version = "2.0.0"
 description = "Fairness proof: clusterscope, original issue text"
 keywords = ["traces-eval", "v2"]

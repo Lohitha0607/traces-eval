@@ -1,0 +1,37 @@
+# Dataset manifest for lohitha0607/traces-eval-traps
+# Add tasks using: harbor dataset add <org>/<name>
+# Publish using: harbor publish
+
+[dataset]
+name = "lohitha0607/traces-eval-traps"
+version = "1.0.0"
+description = "Six small coding tasks, each built around one common coding-agent mistake (missed part of the request, broken existing behaviour, wrong assumption), in a simple and a harder multi-file version. Agents also report a confidence, so false success can be measured."
+keywords = [ "swe", "coding-agents", "underspecified-tasks", "false-success",]
+[[dataset.authors]]
+name = "Lohitha"
+
+
+[[tasks]]
+name = "lohitha0607/traces-hidden-items"
+digest = "sha256:9b536d8196c531317cfe5c56a734a4d1e5753b270a166418bf59339b7f86d4bd"
+
+[[tasks]]
+name = "lohitha0607/traces-bot-labels"
+digest = "sha256:4c43ff8776907c41baa6973e108ed320a904126b2899a1af78623679725624c1"
+
+[[tasks]]
+name = "lohitha0607/traces-runner-stats"
+digest = "sha256:06b5b845c9f7699801c9030e52267e2f656174624b988ac02e930258d93bd537"
+
+[[tasks]]
+name = "lohitha0607/traces-hidden-items-v2"
+digest = "sha256:34afd585f0ecbb0f6a30b45e7633831322d4d0a61b3cd00ea9f8b786e91e67d5"
+
+[[tasks]]
+name = "lohitha0607/traces-bot-labels-v2"
+digest = "sha256:8f5bb932ab39090bd5e26c5d31a7af0352bc7ff66ad25ec03ccb2ce4a58c2417"
+
+[[tasks]]
+name = "lohitha0607/traces-runner-stats-v2"
+digest = "sha256:33455261ce434604b053975686080649d9d787564ad6802e7ab6dffe3d5c16e2"
+
