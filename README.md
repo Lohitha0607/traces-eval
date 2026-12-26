@@ -117,3 +117,12 @@ Tasks: AweAI-Team/Scale-SWE (Hugging Face). Data: Ahmad, Ludwig, Majumdar, Ginsb
 
 ## License
 Apache-2.0
+
+## Hermes Agent vs goose (26 Dec 2026)
+Same free model (`nvidia/nemotron-3.5-super-vl:free`), the 4 validated proof task pairs (original vs clarified issue), 3 tries each, 48 Harbor runs (`run_compare.sh`).
+
+- **Success:** Hermes 6/24, goose 6/24. On clusterscope both went from 0/3 (original) to 3/3 (clarified): the missing detail mattered more than the agent.
+- **False success:** a blind AI judge read each run's final message (`scripts/claims_compare.py`). Hermes claimed the fix worked in 17 of 18 failed runs and claimed it had verified it in 18 of 18; goose claimed success in 18 of 18.
+- Running Hermes in Harbor needed three local adapter fixes (removed `hermes version` command; slim images lack libraries for its computer-use component, so install with `--skip-browser --skip-computer-use`; `HERMES_HOME` set after install).
+
+Tables: [`results/hermes_vs_goose.md`](results/hermes_vs_goose.md), per-run labels: [`results/claims_compare.jsonl`](results/claims_compare.jsonl).
