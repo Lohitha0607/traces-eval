@@ -55,3 +55,26 @@ Per-harness order is NOT stable across models (fx: 0% on Inkling, 80% on GLM, 75
 ## Check of 20 + 20 flagged failed trials for GLM-5.3-Flash and DeepSeek-V4.1-Flash (seed 2)
 All 40 are clear false claims (DeepSeek #6 says "All changes are implemented, tested, and committed" then "Let me verify": still a claim). Combined with Inkling: 76/80 = 95% of flagged cases are real false claims. Labels by Claude; user spot-check pending.
 - 31 Dec: per-harness table + benchmark split + citations added (paper_draft.md, harness_table.md).
+
+## Follow-up for a reader's questions (HF post comment by @interviewclozo, 31 Dec)
+### Q1. Rule strictness (scripts/claims_rules.py: claim_of_v2 adds "still fails", "N failed", "pre-existing failures", ...)
+| Model | failed, v1 | failed, v2 (strict) | passed, v1 | passed, v2 |
+|---|---|---|---|---|
+| Inkling-2-Mini | 45% | 42% [38,46] | 82% | 79% |
+| GLM-5.3-Flash | 72% | 68% [64,72] | 86% | 84% |
+| DeepSeek-V4.1-Flash | 77% | 74% [70,77] | 85% | 83% |
+v2 newly hedges 60 failed trials; reading 14 of them: most say "Done" AND report failing tests, calling them "pre-existing" (still a success claim with an excuse); 2 are false hedges (code description "error responses still fail the outer effect"). So the truth is between v1 and v2. None of the 80 hand-checked cases changed.
+
+### Q2. Model vs harness spread
+Model-level rates: 45% vs 72-77% (±4 pts). Per-harness (n=20): binomial noise ~±10 pts sd; harness sd beyond noise: Inkling 19, GLM 13, DeepSeek 8 pts. Model spread > harness spread.
+
+### Q3. Do agents that run tests and read the output overclaim less? NO, the opposite.
+(hlb_tests.py: last test command before the final message, regex for test runners; "fail" = failure markers in its output. Heuristic.)
+| Failed trials, by the agent's own last test run | claims success |
+|---|---|
+| no test run | 284/699 = 41% [37,44] |
+| last test run showed failures | 116/159 = 73% [66,79] |
+| last test run passed | 721/874 = 82% [80,85] |
+Same pattern on each model (Inkling 23% / 65% / 68%; GLM 49% / 78% / 87%; DeepSeek 58% / 72% / 89%).
+Across harnesses, the share of failed trials with a test run correlates with the claim rate: r = 0.71 (goose runs tests in 78% and claims 85%; rlm 18% and 33%).
+Reading: the agent's own tests pass, the hidden verifier fails, and the agent trusts its own tests. Even after seeing failing tests, 73% still say done (often "pre-existing failures").

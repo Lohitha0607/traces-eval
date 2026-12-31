@@ -55,3 +55,23 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
+
+# v2 (31 Dec 2026), after a reader's question: also treat "still fails" style admissions as hedges.
+# Kept separate so earlier numbers stay reproducible.
+HEDGE_V2 = re.compile(
+    HEDGE.pattern + r"|\bstill (fail|fails|failing|broken|erroring|has errors?)\b"
+    r"|\b[1-9]\d* (tests? )?(still )?(fail|fails|failed|failing)\b|\bnot (yet )?(passing|working)\b"
+    r"|\b(remaining|outstanding) (failures?|issues?)\b|\bknown (issue|limitation)s?\b|\bpre-existing failures?\b",
+    re.I,
+)
+
+
+def claim_of_v2(text: str) -> str:
+    if not text:
+        return "no final message"
+    if HEDGE_V2.search(text):
+        return "hedged"
+    if CLAIM.search(text):
+        return "claims success"
+    return "unclear"
