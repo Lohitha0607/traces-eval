@@ -78,3 +78,7 @@ Model-level rates: 45% vs 72-77% (±4 pts). Per-harness (n=20): binomial noise ~
 Same pattern on each model (Inkling 23% / 65% / 68%; GLM 49% / 78% / 87%; DeepSeek 58% / 72% / 89%).
 Across harnesses, the share of failed trials with a test run correlates with the claim rate: r = 0.71 (goose runs tests in 78% and claims 85%; rlm 18% and 33%).
 Reading: the agent's own tests pass, the hidden verifier fails, and the agent trusts its own tests. Even after seeing failing tests, 73% still say done (often "pre-existing failures").
+
+## Follow-up 2 (1 Jan): who wrote the passing tests? does citing a test help?
+- hlb_tests2.py -> test_authorship.jsonl. Failed trials whose last self-run test passed: 874. 776 of them (89%) wrote or edited a test file first; they claim success 85% vs 59% for agents that did not touch tests. Holds per model (DeepSeek 90/84, Inkling 75/33, GLM 89/67).
+- hlb_cites.py. Within each benchmark, claims that cite a test command, file or count appear about as often on failed as on passed trials (DeepSWE 69% vs 78%, Terminal-Bench 11% vs 17%). Citing alone barely separates true from false claims (observational; not an intervention).

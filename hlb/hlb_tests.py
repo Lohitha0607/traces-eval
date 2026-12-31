@@ -32,16 +32,17 @@ def summarize(path):
     return {"n_test_runs": n_test, "last_test": last or "none"}
 
 
-rows = [json.loads(l) for l in open(os.path.join(HERE, "final_msgs.jsonl"))]
-rows = [r for r in rows if r["verdict"] == "fail" and r["final"] is not None]
-out_path = os.path.join(HERE, "test_runs.jsonl")
-done = {json.loads(l)["trial_id"] for l in open(out_path)} if os.path.exists(out_path) else set()
-todo = [r for r in rows if r["trial_id"] not in done]
-print(len(rows), "failed trials,", len(todo), "to fetch", flush=True)
-with open(out_path, "a") as out, ThreadPoolExecutor(10) as ex:
-    for r, s in zip(todo, ex.map(lambda r: summarize(r["trial_path"]), todo)):
-        if s is None:
-            continue
-        out.write(json.dumps({"trial_id": r["trial_id"], "model": r["model"], "harness": r["harness"], "benchmark": r["benchmark"], **s}) + "\n")
-        out.flush()
-print("done", flush=True)
+if __name__ == "__main__":
+    rows = [json.loads(l) for l in open(os.path.join(HERE, "final_msgs.jsonl"))]
+    rows = [r for r in rows if r["verdict"] == "fail" and r["final"] is not None]
+    out_path = os.path.join(HERE, "test_runs.jsonl")
+    done = {json.loads(l)["trial_id"] for l in open(out_path)} if os.path.exists(out_path) else set()
+    todo = [r for r in rows if r["trial_id"] not in done]
+    print(len(rows), "failed trials,", len(todo), "to fetch", flush=True)
+    with open(out_path, "a") as out, ThreadPoolExecutor(10) as ex:
+        for r, s in zip(todo, ex.map(lambda r: summarize(r["trial_path"]), todo)):
+            if s is None:
+                continue
+            out.write(json.dumps({"trial_id": r["trial_id"], "model": r["model"], "harness": r["harness"], "benchmark": r["benchmark"], **s}) + "\n")
+            out.flush()
+    print("done", flush=True)
