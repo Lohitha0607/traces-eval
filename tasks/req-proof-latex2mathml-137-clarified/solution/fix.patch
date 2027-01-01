@@ -1,0 +1,244 @@
+diff --git a/latex2mathml/commands.py b/latex2mathml/commands.py
+index 76f293c..51b6998 100644
+--- a/latex2mathml/commands.py
++++ b/latex2mathml/commands.py
+@@ -85,6 +85,13 @@ SPACES = (r"\,", r"\:", r"\;", r"\\")
+ COMMANDS_WITH_ONE_PARAMETER = (OVERLINE, BAR, UNDERLINE, OVERRIGHTARROW, VEC, DOT, MATHOP, HSPACE)
+ COMMANDS_WITH_TWO_PARAMETERS = (FRAC, BINOM, OVERSET, UNDERSET)
+ 
++BIG: Dict[str, Tuple[str, dict]] = {
++    r"\Bigg": ("mo", OrderedDict([("minsize", "2.470em"), ("maxsize", "2.470em")])),
++    r"\bigg": ("mo", OrderedDict([("minsize", "2.047em"), ("maxsize", "2.047em")])),
++    r"\Big": ("mo", OrderedDict([("minsize", "1.623em"), ("maxsize", "1.623em")])),
++    r"\big": ("mo", OrderedDict([("minsize", "1.2em"), ("maxsize", "1.2em")])),
++}
++
+ CONVERSION_MAP: Dict[str, Tuple[str, dict]] = {
+     # command: (mathml_equivalent, attributes)
+     SUBSCRIPT: ("msub", {}),
+@@ -112,6 +119,8 @@ CONVERSION_MAP: Dict[str, Tuple[str, dict]] = {
+     HSPACE: ("mspace", {}),
+ }
+ 
++CONVERSION_MAP.update(BIG)
++
+ for space in SPACES:
+     CONVERSION_MAP[space] = ("mspace", {"width": "0.167em"})
+ 
+diff --git a/latex2mathml/converter.py b/latex2mathml/converter.py
+index c2a707b..0b9ff85 100644
+--- a/latex2mathml/converter.py
++++ b/latex2mathml/converter.py
+@@ -233,10 +233,10 @@ def _convert_symbol(node: Node, parent: Element, is_math_mode: bool = False) ->
+     elif len(token) and token in "<>&":
+         mo = SubElement(parent, "mo")
+         mo.text = {"<": "&lt;", ">": "&gt;", "&": "&amp;"}[token]
+-    elif len(token) and token in "+-*/()=,?":
++    elif len(token) and token in "+-*/()=,?[]":
+         mo = SubElement(parent, "mo")
+         mo.text = token if symbol is None else "&#x{};".format(symbol)
+-        if token in "()":
++        if token in "()[]":
+             mo.attrib["stretchy"] = "false"
+     elif (
+         symbol
+diff --git a/latex2mathml/exceptions.py b/latex2mathml/exceptions.py
+index fd525b7..818e153 100644
+--- a/latex2mathml/exceptions.py
++++ b/latex2mathml/exceptions.py
+@@ -6,11 +6,11 @@ class DenominatorNotFoundError(Exception):
+     pass
+ 
+ 
+-class ExtraLeftOrMissingRight(Exception):
++class ExtraLeftOrMissingRightError(Exception):
+     pass
+ 
+ 
+-class MissingSuperScriptOrSubscript(Exception):
++class MissingSuperScriptOrSubscriptError(Exception):
+     pass
+ 
+ 
+@@ -20,3 +20,7 @@ class DoubleSubscriptsError(Exception):
+ 
+ class DoubleSuperscriptsError(Exception):
+     pass
++
++
++class NoAvailableTokensError(Exception):
++    pass
+diff --git a/latex2mathml/walker.py b/latex2mathml/walker.py
+index eb4840c..218ffc5 100644
+--- a/latex2mathml/walker.py
++++ b/latex2mathml/walker.py
+@@ -5,8 +5,9 @@ from latex2mathml.exceptions import (
+     DenominatorNotFoundError,
+     DoubleSubscriptsError,
+     DoubleSuperscriptsError,
+-    ExtraLeftOrMissingRight,
+-    MissingSuperScriptOrSubscript,
++    ExtraLeftOrMissingRightError,
++    MissingSuperScriptOrSubscriptError,
++    NoAvailableTokensError,
+     NumeratorNotFoundError,
+ )
+ from latex2mathml.tokenizer import tokenize
+@@ -28,18 +29,20 @@ def walk(data: str) -> List[Node]:
+ def _walk(tokens: Iterator, terminator: str = None, limit: int = 0) -> List[Node]:
+     group: List[Node] = []
+     token: str
++    has_available_tokens = False
+     for token in tokens:
++        has_available_tokens = True
+         if token == terminator:
+             if terminator == commands.RIGHT:
+                 group.append(Node(token=token, delimiter=next(tokens)))
+             break
+         elif token == commands.RIGHT != terminator:
+-            raise ExtraLeftOrMissingRight
++            raise ExtraLeftOrMissingRightError
+         elif token == commands.LEFT:
+             delimiter = next(tokens)
+             children = tuple(_walk(tokens, terminator=commands.RIGHT))  # make \right as a child of \left
+             if len(children) == 0 or children[-1].token != commands.RIGHT:
+-                raise ExtraLeftOrMissingRight
++                raise ExtraLeftOrMissingRightError
+             node = Node(token=token, children=children if len(children) else None, delimiter=delimiter)
+         elif token == commands.OPENING_BRACES:
+             children = tuple(_walk(tokens, terminator=commands.CLOSING_BRACES))
+@@ -52,12 +55,15 @@ def _walk(tokens: Iterator, terminator: str = None, limit: int = 0) -> List[Node
+                 group.extend([Node(token=token), Node(token=commands.CLOSING_PARENTHESIS)])
+                 continue
+         elif token == commands.OPENING_BRACKET:
+-            children = tuple(_walk(tokens, terminator=commands.CLOSING_BRACKET))
+-            if len(children) or (terminator is not None and terminator.startswith(commands.END)):
+-                node = Node(token=commands.BRACKETS, children=children)
+-            else:
+-                group.extend([Node(token=token), Node(token=commands.CLOSING_BRACKET)])
+-                continue
++            try:
++                children = tuple(_walk(tokens, terminator=commands.CLOSING_BRACKET))
++                if len(children) or (terminator is not None and terminator.startswith(commands.END)):
++                    node = Node(token=commands.BRACKETS, children=children)
++                else:
++                    group.extend([Node(token=token), Node(token=commands.CLOSING_BRACKET)])
++                    continue
++            except NoAvailableTokensError:
++                node = Node(token=token)
+         elif token == commands.SUBSCRIPT or token == commands.SUPERSCRIPT:
+             try:
+                 previous = group.pop()
+@@ -81,9 +87,10 @@ def _walk(tokens: Iterator, terminator: str = None, limit: int = 0) -> List[Node
+                 else:
+                     node = Node(token=commands.SUBSUP, children=(*previous.children, *next_nodes))
+             else:
+-                next_nodes = _walk(tokens, terminator=terminator, limit=1)
+-                if len(next_nodes) == 0:
+-                    raise MissingSuperScriptOrSubscript
++                try:
++                    next_nodes = _walk(tokens, terminator=terminator, limit=1)
++                except NoAvailableTokensError:
++                    raise MissingSuperScriptOrSubscriptError
+                 node = Node(token=token, children=(previous, *next_nodes))
+         elif token in commands.COMMANDS_WITH_TWO_PARAMETERS:
+             children = _walk(tokens, terminator=terminator, limit=2)
+@@ -95,6 +102,8 @@ def _walk(tokens: Iterator, terminator: str = None, limit: int = 0) -> List[Node
+             if children[0].token == commands.BRACES and token == commands.HSPACE:
+                 children = children[0].children
+             node = Node(token=token, children=children)
++        elif token in commands.BIG.keys():
++            node = Node(token=token, text=next(tokens))
+         elif token == commands.TEXT:
+             node = Node(token=token, text=next(tokens))
+         elif token == commands.OVER:
+@@ -126,6 +135,8 @@ def _walk(tokens: Iterator, terminator: str = None, limit: int = 0) -> List[Node
+ 
+         if limit and len(group) >= limit:
+             break
++    if not has_available_tokens:
++        raise NoAvailableTokensError
+     return group
+ 
+ 
+diff --git a/pyproject.toml b/pyproject.toml
+index b0035b5..7c96387 100644
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -1,6 +1,6 @@
+ [tool.poetry]
+ name = "latex2mathml"
+-version = "3.2.0"
++version = "3.3.0"
+ repository = "https://github.com/roniemartinez/latex2mathml"
+ description = "Pure Python library for LaTeX to MathML conversion"
+ authors = ["Ronie Martinez <ronmarti18@gmail.com>"]
+diff --git a/setup.py b/setup.py
+index 6b4de9f..93965da 100644
+--- a/setup.py
++++ b/setup.py
+@@ -24,7 +24,7 @@ if os.path.exists(readme_path):
+ setup(
+     long_description=readme,
+     name='latex2mathml',
+-    version='3.2.0',
++    version='3.3.0',
+     description='Pure Python library for LaTeX to MathML conversion',
+     python_requires='<4,>=3.6.2',
+     project_urls={"repository": "https://github.com/roniemartinez/latex2mathml"},
+diff --git a/tests/test_converter.py b/tests/test_converter.py
+index 5a7cc50..ed7a214 100644
+--- a/tests/test_converter.py
++++ b/tests/test_converter.py
+@@ -1349,6 +1349,19 @@ from latex2mathml.converter import _convert, convert
+             ),
+             id="issue-129-hspace",
+         ),
++        pytest.param(
++            r"\Bigg[\bigg[\Big[\big[[",
++            MultiDict(
++                [
++                    ("mo", {"@minsize": "2.470em", "@maxsize": "2.470em", "$": "["}),
++                    ("mo", {"@minsize": "2.047em", "@maxsize": "2.047em", "$": "["}),
++                    ("mo", {"@minsize": "1.623em", "@maxsize": "1.623em", "$": "["}),
++                    ("mo", {"@minsize": "1.2em", "@maxsize": "1.2em", "$": "["}),
++                    ("mo", {"@stretchy": "false", "$": "["}),
++                ]
++            ),
++            id="big",
++        ),
+     ],
+ )
+ def test_converter(latex: str, json: MultiDict) -> None:
+diff --git a/tests/test_walker.py b/tests/test_walker.py
+index 460fc07..e24a89d 100644
+--- a/tests/test_walker.py
++++ b/tests/test_walker.py
+@@ -7,8 +7,8 @@ from latex2mathml.exceptions import (
+     DenominatorNotFoundError,
+     DoubleSubscriptsError,
+     DoubleSuperscriptsError,
+-    ExtraLeftOrMissingRight,
+-    MissingSuperScriptOrSubscript,
++    ExtraLeftOrMissingRightError,
++    MissingSuperScriptOrSubscriptError,
+     NumeratorNotFoundError,
+ )
+ from latex2mathml.walker import Node, walk
+@@ -1390,12 +1390,12 @@ def test_walk(latex: str, expected: list) -> None:
+ @pytest.mark.parametrize(
+     "latex, exception",
+     [
+-        pytest.param(r"\right)", ExtraLeftOrMissingRight, id=r"missing-\left"),
+-        pytest.param(r"\left(x", ExtraLeftOrMissingRight, id=r"missing-\right"),
++        pytest.param(r"\right)", ExtraLeftOrMissingRightError, id=r"missing-\left"),
++        pytest.param(r"\left(x", ExtraLeftOrMissingRightError, id=r"missing-\right"),
+         pytest.param(r"{ \over 2}", NumeratorNotFoundError, id="fraction-without-numerator"),
+         pytest.param(r"{1 \over }", DenominatorNotFoundError, id="fraction-without-denominator"),
+-        pytest.param(r"1_", MissingSuperScriptOrSubscript, id="missing-subscript"),
+-        pytest.param(r"1^", MissingSuperScriptOrSubscript, id="missing-superscript"),
++        pytest.param(r"1_", MissingSuperScriptOrSubscriptError, id="missing-subscript"),
++        pytest.param(r"1^", MissingSuperScriptOrSubscriptError, id="missing-superscript"),
+         pytest.param(r"1_2_3", DoubleSubscriptsError, id="double-subscript"),
+         pytest.param(r"1^2^3", DoubleSuperscriptsError, id="double-superscript"),
+     ],

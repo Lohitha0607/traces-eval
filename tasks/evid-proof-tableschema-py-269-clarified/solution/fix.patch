@@ -1,0 +1,228 @@
+diff --git a/README.md b/README.md
+index 2d1732e..246dd22 100644
+--- a/README.md
++++ b/README.md
+@@ -496,7 +496,7 @@ __Returns__
+ 
+ #### `table.infer`
+ ```python
+-table.infer(self, limit=100, confidence=0.75)
++table.infer(self, limit=100, confidence=0.75, missing_values=[''])
+ ```
+ Infer a schema for the table.
+ 
+@@ -504,9 +504,8 @@ It will infer and set Table Schema to `table.schema` based on table data.
+ 
+ __Arguments__
+ - __limit (int)__: limit rows sample size
+-- __confidence (float)__:
+-        how many casting errors are allowed
+-        (as a ratio, between 0 and 1)
++- __confidence (float)__: how many casting errors are allowed (as a ratio, between 0 and 1)
++- __missing_values (str[])__: list of missing values (by default `['']`)
+ 
+ __Returns__
+ 
+@@ -1138,7 +1137,7 @@ __Returns__
+ 
+ ### `infer`
+ ```python
+-infer(source, headers=1, limit=100, confidence=0.75, **options)
++infer(source, headers=1, limit=100, confidence=0.75, missing_values=[''], **options)
+ ```
+ Infer source schema.
+ 
+@@ -1146,6 +1145,7 @@ __Arguments__
+ - __source (any)__: source as path, url or inline data
+ - __headers (int/str[])__: headers rows number or headers list
+ - __confidence (float)__: how many casting errors are allowed (as a ratio, between 0 and 1)
++- __missing_values (str[])__: list of missing values (by default `['']`)
+ 
+ __Raises__
+ - `TableSchemaException`: raises any error that occurs during the process
+diff --git a/data/data_infer_missing_values.csv b/data/data_infer_missing_values.csv
+new file mode 100644
+index 0000000..6bd17ef
+--- /dev/null
++++ b/data/data_infer_missing_values.csv
+@@ -0,0 +1,8 @@
++id,age,name
++1,39,Paul
++-,25,Test
++2,23,Jimmy
++-,25,Test
++3,36,Jane
++-,25,Test
++4,28,Judy
+diff --git a/tableschema/infer.py b/tableschema/infer.py
+index 122fe22..7217a61 100644
+--- a/tableschema/infer.py
++++ b/tableschema/infer.py
+@@ -6,18 +6,22 @@ from __future__ import unicode_literals
+ 
+ import six
+ import warnings
++from . import config
+ from .table import Table
+ 
+ 
+ # Module API
+ 
+-def infer(source, headers=1, limit=100, confidence=0.75, **options):
++def infer(source, headers=1, limit=100, confidence=0.75,
++          missing_values=config.DEFAULT_MISSING_VALUES,
++          **options):
+     """Infer source schema.
+ 
+     # Arguments
+         source (any): source as path, url or inline data
+         headers (int/str[]): headers rows number or headers list
+         confidence (float): how many casting errors are allowed (as a ratio, between 0 and 1)
++        missing_values (str[]): list of missing values (by default `['']`)
+ 
+     # Raises
+         TableSchemaException: raises any error that occurs during the process
+@@ -34,5 +38,6 @@ def infer(source, headers=1, limit=100, confidence=0.75, **options):
+         source, headers = headers, source
+ 
+     table = Table(source, headers=headers, **options)
+-    descriptor = table.infer(limit=limit, confidence=confidence)
++    descriptor = table.infer(limit=limit, confidence=confidence,
++        missing_values=missing_values)
+     return descriptor
+diff --git a/tableschema/schema.py b/tableschema/schema.py
+index 195ed12..e810aaa 100644
+--- a/tableschema/schema.py
++++ b/tableschema/schema.py
+@@ -330,9 +330,10 @@ class Schema(object):
+             headers = []
+ 
+         # Get descriptor
+-        guesser = (guesser_cls or _TypeGuesser)()
++        missing_values = self.__current_descriptor.get('missingValues', config.DEFAULT_MISSING_VALUES)
++        guesser = guesser_cls() if guesser_cls else _TypeGuesser(missing_values)
+         resolver = (resolver_cls or _TypeResolver)()
+-        descriptor = {'fields': []}
++        descriptor = {'fields': [], 'missingValues': missing_values}
+         type_matches = {}
+         for header in headers:
+             descriptor['fields'].append({'name': header})
+@@ -547,11 +548,14 @@ class _TypeGuesser(object):
+ 
+     # Public
+ 
++    def __init__(self, missing_values):
++        self.missing_values = missing_values
++
+     def cast(self, value):
+         for priority, name in enumerate(_INFER_TYPE_ORDER):
+             cast = getattr(types, 'cast_%s' % name)
+             result = cast('default', value)
+-            if result != config.ERROR:
++            if value in self.missing_values or result != config.ERROR:
+                 yield (name, 'default', priority)
+ 
+ 
+diff --git a/tableschema/table.py b/tableschema/table.py
+index 1dd57f1..30a1255 100644
+--- a/tableschema/table.py
++++ b/tableschema/table.py
+@@ -12,6 +12,7 @@ from .storage import Storage
+ from .schema import Schema
+ from . import exceptions
+ from . import helpers
++from . import config
+ from collections import defaultdict
+ 
+ 
+@@ -355,16 +356,16 @@ class Table(object):
+                 break
+         return result
+ 
+-    def infer(self, limit=100, confidence=0.75):
++    def infer(self, limit=100, confidence=0.75,
++              missing_values=config.DEFAULT_MISSING_VALUES):
+         """Infer a schema for the table.
+ 
+         It will infer and set Table Schema to `table.schema` based on table data.
+ 
+         # Arguments
+             limit (int): limit rows sample size
+-            confidence (float):
+-                how many casting errors are allowed
+-                (as a ratio, between 0 and 1)
++            confidence (float): how many casting errors are allowed (as a ratio, between 0 and 1)
++            missing_values (str[]): list of missing values (by default `['']`)
+ 
+         # Returns
+             dict: Table Schema descriptor
+@@ -376,7 +377,7 @@ class Table(object):
+             if not self.__storage:
+                 with self.__stream as stream:
+                     if self.__schema is None:
+-                        self.__schema = Schema()
++                        self.__schema = Schema({'missingValues': missing_values})
+                         self.__schema.infer(stream.sample[:limit],
+                                             headers=stream.headers,
+                                             confidence=confidence)
+diff --git a/tests/test_infer.py b/tests/test_infer.py
+index 6b00f98..db3c45e 100644
+--- a/tests/test_infer.py
++++ b/tests/test_infer.py
+@@ -44,6 +44,28 @@ def test_infer_schema_with_row_limit():
+     }
+ 
+ 
++def test_infer_schema_with_missing_values_default():
++    descriptor = infer('data/data_infer_missing_values.csv')
++    assert descriptor == {
++        'fields': [
++            {'name': 'id', 'type': 'string', 'format': 'default'},
++            {'name': 'age', 'type': 'integer', 'format': 'default'},
++            {'name': 'name', 'type': 'string', 'format': 'default'}],
++        'missingValues': [''],
++    }
++
++
++def test_infer_schema_with_missing_values_using_the_argument():
++    descriptor = infer('data/data_infer_missing_values.csv', missing_values=['-'])
++    assert descriptor == {
++        'fields': [
++            {'name': 'id', 'type': 'integer', 'format': 'default'},
++            {'name': 'age', 'type': 'integer', 'format': 'default'},
++            {'name': 'name', 'type': 'string', 'format': 'default'}],
++        'missingValues': ['-'],
++    }
++
++
+ def test_check_type_boolean_string_tie():
+     descriptor = infer([['f'], ['stringish']], headers=['field'])
+     assert descriptor['fields'][0]['type'] == 'string'
+diff --git a/tests/test_table.py b/tests/test_table.py
+index d12b939..50b8383 100644
+--- a/tests/test_table.py
++++ b/tests/test_table.py
+@@ -59,6 +59,23 @@ def test_schema_infer_storage(import_module, apply_defaults):
+     assert table.schema.descriptor == apply_defaults(SCHEMA_MIN)
+ 
+ 
++def test_schema_infer_missing_values():
++    table = Table('data/data_infer_missing_values.csv')
++    table.infer(missing_values=['-'])
++    schema = deepcopy(SCHEMA_CSV)
++    schema['missingValues'] = ['-']
++    assert table.schema.descriptor == schema
++    assert table.read() == [
++        [1, 39, 'Paul'],
++        [None, 25, 'Test'],
++        [2, 23, 'Jimmy'],
++        [None, 25, 'Test'],
++        [3, 36, 'Jane'],
++        [None, 25, 'Test'],
++        [4, 28, 'Judy']
++    ]
++
++
+ def test_infer_schema_empty_file():
+     s = Table('data/empty.csv')
+     d = s.infer()

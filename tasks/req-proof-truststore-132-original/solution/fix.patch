@@ -1,0 +1,192 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index f59842f..aebfbfd 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -39,6 +39,9 @@ jobs:
+       matrix:
+         os: [macos-latest, windows-latest, ubuntu-latest]
+         python-version: ["3.10", "3.11", "3.12", "pypy3.10"]
++        include:
++          - os: ubuntu-latest
++            python-version: "3.13"
+ 
+     runs-on: ${{ matrix.os }}
+     name: ${{ fromJson('{"macos-latest":"macOS","windows-latest":"Windows","ubuntu-latest":"Ubuntu"}')[matrix.os] }} Python ${{ matrix.python-version }}
+diff --git a/dev-requirements.txt b/dev-requirements.txt
+index 46b5559..f8dc8f7 100644
+--- a/dev-requirements.txt
++++ b/dev-requirements.txt
+@@ -4,7 +4,9 @@ pytest
+ pytest-asyncio
+ pytest-httpserver
+ urllib3
+-trustme
+ requests
+ flaky
+ httpx
++
++# Requires 'cryptography' which doesn't yet support Python 3.13
++trustme; python_version < "3.13"
+diff --git a/noxfile.py b/noxfile.py
+index 8dd5c9b..22c2b1a 100644
+--- a/noxfile.py
++++ b/noxfile.py
+@@ -12,7 +12,7 @@ SOURCE_FILES = (
+ # Run in the current Python environment on CI
+ # (where there's a matrix of jobs using different Pythons)
+ # but test multiple versions locally
+-PYTHONS = None if os.environ.get("CI") else ["3.10", "3.11", "3.12"]
++PYTHONS = None if os.environ.get("CI") else ["3.10", "3.11", "3.12", "3.13"]
+ 
+ 
+ @nox.session
+@@ -32,7 +32,7 @@ def lint(session):
+     session.install(
+         "black", "isort", "flake8", "mypy", "types-certifi", "tomli", "urllib3"
+     )
+-    session.run("flake8", "--ignore=E501,W503", *SOURCE_PATHS)
++    session.run("flake8", "--ignore=E501,W503,E704", *SOURCE_PATHS)
+     session.run("black", "--check", *SOURCE_PATHS)
+     session.run("isort", "--check", "--profile=black", *SOURCE_PATHS)
+     session.run(
+diff --git a/pyproject.toml b/pyproject.toml
+index 08fa861..af1790d 100644
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -21,6 +21,7 @@ classifiers = [
+   "Programming Language :: Python :: 3.10",
+   "Programming Language :: Python :: 3.11",
+   "Programming Language :: Python :: 3.12",
++  "Programming Language :: Python :: 3.13",
+   "Programming Language :: Python :: Implementation :: CPython",
+   "Programming Language :: Python :: Implementation :: PyPy",
+ ]
+diff --git a/src/truststore/_api.py b/src/truststore/_api.py
+index 579ff40..ac79699 100644
+--- a/src/truststore/_api.py
++++ b/src/truststore/_api.py
+@@ -2,10 +2,9 @@ import os
+ import platform
+ import socket
+ import ssl
++import sys
+ import typing
+ 
+-import _ssl  # type: ignore[import-not-found]
+-
+ from ._ssl_constants import (
+     _original_SSLContext,
+     _original_super_SSLContext,
+@@ -171,16 +170,13 @@ class SSLContext(_truststore_SSLContext_super_class):  # type: ignore[misc]
+     @typing.overload
+     def get_ca_certs(
+         self, binary_form: typing.Literal[False] = ...
+-    ) -> list[typing.Any]:
+-        ...
++    ) -> list[typing.Any]: ...
+ 
+     @typing.overload
+-    def get_ca_certs(self, binary_form: typing.Literal[True] = ...) -> list[bytes]:
+-        ...
++    def get_ca_certs(self, binary_form: typing.Literal[True] = ...) -> list[bytes]: ...
+ 
+     @typing.overload
+-    def get_ca_certs(self, binary_form: bool = ...) -> typing.Any:
+-        ...
++    def get_ca_certs(self, binary_form: bool = ...) -> typing.Any: ...
+ 
+     def get_ca_certs(self, binary_form: bool = False) -> list[typing.Any] | list[bytes]:
+         raise NotImplementedError()
+@@ -276,6 +272,23 @@ class SSLContext(_truststore_SSLContext_super_class):  # type: ignore[misc]
+         )
+ 
+ 
++# Python 3.13+ makes get_unverified_chain() a public API that only returns DER
++# encoded certificates. We detect whether we need to call public_bytes() for 3.10->3.12
++# Pre-3.13 returned None instead of an empty list from get_unverified_chain()
++if sys.version_info >= (3, 13):
++
++    def _get_unverified_chain_bytes(sslobj: ssl.SSLObject) -> list[bytes]:
++        unverified_chain = sslobj.get_unverified_chain() or ()  # type: ignore[attr-defined]
++        return [cert for cert in unverified_chain]
++
++else:
++    import _ssl  # type: ignore[import-not-found]
++
++    def _get_unverified_chain_bytes(sslobj: ssl.SSLObject) -> list[bytes]:
++        unverified_chain = sslobj.get_unverified_chain() or ()  # type: ignore[attr-defined]
++        return [cert.public_bytes(_ssl.ENCODING_DER) for cert in unverified_chain]
++
++
+ def _verify_peercerts(
+     sock_or_sslobj: ssl.SSLSocket | ssl.SSLObject, server_hostname: str | None
+ ) -> None:
+@@ -290,13 +303,7 @@ def _verify_peercerts(
+     except AttributeError:
+         pass
+ 
+-    # SSLObject.get_unverified_chain() returns 'None'
+-    # if the peer sends no certificates. This is common
+-    # for the server-side scenario.
+-    unverified_chain: typing.Sequence[_ssl.Certificate] = (
+-        sslobj.get_unverified_chain() or ()  # type: ignore[attr-defined]
+-    )
+-    cert_bytes = [cert.public_bytes(_ssl.ENCODING_DER) for cert in unverified_chain]
++    cert_bytes = _get_unverified_chain_bytes(sslobj)
+     _verify_peercerts_impl(
+         sock_or_sslobj.context, cert_bytes, server_hostname=server_hostname
+     )
+diff --git a/tests/test_api.py b/tests/test_api.py
+index dfec5d9..ef63e91 100644
+--- a/tests/test_api.py
++++ b/tests/test_api.py
+@@ -13,10 +13,8 @@ import aiohttp
+ import aiohttp.client_exceptions
+ import pytest
+ import requests
+-import trustme
+ import urllib3
+ import urllib3.exceptions
+-from OpenSSL.crypto import X509
+ 
+ import truststore
+ from tests import SSLContextAdapter
+@@ -152,6 +150,12 @@ failure_hosts = decorator_requires_internet(
+ 
+ @pytest.fixture(scope="session")
+ def trustme_ca():
++    # 'trustme' is optional to allow testing on Python 3.13
++    try:
++        import trustme
++    except ImportError:
++        pytest.skip("Test requires 'trustme' to be installed")
++
+     ca = trustme.CA()
+     yield ca
+ 
+@@ -306,6 +310,8 @@ def test_trustme_cert(trustme_ca, httpserver):
+ 
+ 
+ def test_trustme_cert_loaded_via_capath(trustme_ca, httpserver):
++    from OpenSSL.crypto import X509
++
+     ctx = truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+     with tempfile.TemporaryDirectory() as capath:
+         with open(f"{capath}/cert.pem", "wb") as certfile:
+diff --git a/tests/test_sslcontext.py b/tests/test_sslcontext.py
+index d7d25b0..25f430e 100644
+--- a/tests/test_sslcontext.py
++++ b/tests/test_sslcontext.py
+@@ -49,8 +49,9 @@ def test_verify_mode_cert_none():
+     assert ctx.check_hostname is False
+     assert ctx.verify_mode == ssl.CERT_NONE
+ 
+-    with urllib3.PoolManager(ssl_context=ctx) as http, pytest.warns(
+-        InsecureRequestWarning
+-    ) as w:
++    with (
++        urllib3.PoolManager(ssl_context=ctx) as http,
++        pytest.warns(InsecureRequestWarning) as w,
++    ):
+         http.request("GET", "https://expired.badssl.com/")
+     assert len(w) == 1

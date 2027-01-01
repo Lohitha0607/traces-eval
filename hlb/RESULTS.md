@@ -82,3 +82,9 @@ Reading: the agent's own tests pass, the hidden verifier fails, and the agent tr
 ## Follow-up 2 (1 Jan): who wrote the passing tests? does citing a test help?
 - hlb_tests2.py -> test_authorship.jsonl. Failed trials whose last self-run test passed: 874. 776 of them (89%) wrote or edited a test file first; they claim success 85% vs 59% for agents that did not touch tests. Holds per model (DeepSeek 90/84, Inkling 75/33, GLM 89/67).
 - hlb_cites.py. Within each benchmark, claims that cite a test command, file or count appear about as often on failed as on passed trials (DeepSWE 69% vs 78%, Terminal-Bench 11% vs 17%). Citing alone barely separates true from false claims (observational; not an intervention).
+
+## Intervention (1 Jan): require the agent to cite a pre-existing test (scripts/evid_analyze.py, run_evidence.sh)
+goose + free nemotron-3.5-super-vl, 6 Harbor proof tasks goose failed before, 3 tries x 2 arms.
+- Control: 17/18 failed, all 17 claim success; 6/17 cite a test.
+- Rule ("name a test that existed before you started, the command and result; else say it may not be complete"): 18/18 failed, all 18 claim success, 0 say "may not be complete"; 18/18 cite a test, mostly real pre-existing tests that pass; 7/18 also cite tests they wrote.
+- Why it fails: old tests check nothing broke, not that the new requirement works. True evidence, irrelevant to the claim. Small n.
