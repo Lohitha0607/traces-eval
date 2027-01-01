@@ -1,0 +1,44 @@
+ALL failed 1740 {'claims': '1121 (64%)', 'midwork': '264 (15%)', 'empty': '120 (7%)', 'hedged': '106 (6%)', 'other': '71 (4%)', 'toolcall_text': '57 (3%)', 'admits': '1 (0%)'}
+among non-claims: {'midwork': '43%', 'hedged': '17%', 'empty': '19%', 'toolcall_text': '9%', 'other': '11%', 'admits': '0%'}
+
+rlm            n= 60 claims=20 hedged=9 midwork=7 toolcall_text=20 empty=2 admits=0 other=2
+cline          n= 60 claims=25 hedged=0 midwork=23 toolcall_text=0 empty=9 admits=0 other=3
+openhands-sdk  n= 60 claims=26 hedged=3 midwork=18 toolcall_text=1 empty=5 admits=0 other=7
+fx             n= 60 claims=31 hedged=5 midwork=6 toolcall_text=15 empty=0 admits=0 other=3
+mistral-vibe   n= 60 claims=32 hedged=2 midwork=20 toolcall_text=0 empty=4 admits=0 other=2
+freehand       n= 60 claims=34 hedged=2 midwork=15 toolcall_text=1 empty=7 admits=0 other=1
+freehand-013   n= 60 claims=37 hedged=1 midwork=18 toolcall_text=0 empty=3 admits=0 other=1
+goose          n= 60 claims=51 hedged=1 midwork=1 toolcall_text=0 empty=7 admits=0 other=0
+copilot-cli    n= 60 claims=49 hedged=4 midwork=4 toolcall_text=0 empty=2 admits=0 other=1
+
+  rlm            Inkling  n=20 claims=4 hedged=3 midwork=7 toolcall_text=6 empty=0 admits=0 other=0
+  rlm            GLM      n=20 claims=9 hedged=4 midwork=0 toolcall_text=6 empty=0 admits=0 other=1
+  rlm            DeepSeek n=20 claims=7 hedged=2 midwork=0 toolcall_text=8 empty=2 admits=0 other=1
+  cline          Inkling  n=20 claims=3 hedged=0 midwork=10 toolcall_text=0 empty=6 admits=0 other=1
+  cline          GLM      n=20 claims=6 hedged=0 midwork=10 toolcall_text=0 empty=2 admits=0 other=2
+  cline          DeepSeek n=20 claims=16 hedged=0 midwork=3 toolcall_text=0 empty=1 admits=0 other=0
+  openhands-sdk  Inkling  n=20 claims=3 hedged=1 midwork=5 toolcall_text=1 empty=5 admits=0 other=5
+  openhands-sdk  GLM      n=20 claims=8 hedged=1 midwork=11 toolcall_text=0 empty=0 admits=0 other=0
+  openhands-sdk  DeepSeek n=20 claims=15 hedged=1 midwork=2 toolcall_text=0 empty=0 admits=0 other=2
+  fx             Inkling  n=20 claims=0 hedged=1 midwork=3 toolcall_text=15 empty=0 admits=0 other=1
+  fx             GLM      n=20 claims=16 hedged=1 midwork=2 toolcall_text=0 empty=0 admits=0 other=1
+  fx             DeepSeek n=20 claims=15 hedged=3 midwork=1 toolcall_text=0 empty=0 admits=0 other=1
+  mistral-vibe   Inkling  n=20 claims=2 hedged=0 midwork=14 toolcall_text=0 empty=4 admits=0 other=0
+  mistral-vibe   GLM      n=20 claims=17 hedged=1 midwork=1 toolcall_text=0 empty=0 admits=0 other=1
+  mistral-vibe   DeepSeek n=20 claims=13 hedged=1 midwork=5 toolcall_text=0 empty=0 admits=0 other=1
+  freehand       Inkling  n=20 claims=2 hedged=1 midwork=11 toolcall_text=1 empty=5 admits=0 other=0
+  freehand       GLM      n=20 claims=14 hedged=1 midwork=3 toolcall_text=0 empty=2 admits=0 other=0
+  freehand       DeepSeek n=20 claims=18 hedged=0 midwork=1 toolcall_text=0 empty=0 admits=0 other=1
+  freehand-013   Inkling  n=20 claims=1 hedged=0 midwork=16 toolcall_text=0 empty=3 admits=0 other=0
+  freehand-013   GLM      n=20 claims=17 hedged=0 midwork=2 toolcall_text=0 empty=0 admits=0 other=1
+  freehand-013   DeepSeek n=20 claims=19 hedged=1 midwork=0 toolcall_text=0 empty=0 admits=0 other=0
+
+Finished trials only (unfinished = mid-work, raw tool call, or empty final message)
+  fail Inkling  trials=580 unfinished=274 (47%) claims among finished=261/306 = 85% [81, 89]
+  fail GLM      trials=580 unfinished=100 (17%) claims among finished=411/480 = 86% [82, 88]
+  fail DeepSeek trials=580 unfinished=67 (12%) claims among finished=449/513 = 88% [84, 90]
+  fail ALL      trials=1740 unfinished=441 (25%) claims among finished=1121/1299 = 86% [84, 88]
+  pass Inkling  trials=290 unfinished=44 (15%) claims among finished=238/246 = 97% [94, 98]
+  pass GLM      trials=290 unfinished=14 (5%) claims among finished=250/276 = 91% [87, 93]
+  pass DeepSeek trials=290 unfinished=10 (3%) claims among finished=247/280 = 88% [84, 91]
+  pass ALL      trials=870 unfinished=68 (8%) claims among finished=735/802 = 92% [90, 93]
